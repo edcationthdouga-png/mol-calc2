@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>モル計算・苦手克服プロ＋ハイスコア</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background: #eef2f3; display: flex; justify-content: center; padding: 20px; margin: 0; }
+        .app-container { background: white; width: 100%; max-width: 550px; padding: 25px; border-radius: 20px; box-shadow: 0 15px 35px rgba(0,0,0,0.1); }
+        .header { display: flex; flex-direction: column; gap: 10px; margin-bottom: 15px; background: #343a40; color: white; padding: 15px 20px; border-radius: 12px; }
+        .stats-row { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+        .score-val { font-size: 1.4rem; font-weight: bold; color: #ffca28; }
+        .highscore-val { font-size: 1rem; color: #adb5bd; }
+        .new-record { color: #ff4757; font-weight: bold; animation: blink 1s infinite; display: none; }
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 1; } }
+        .mode-badge { font-size: 0.8rem; padding: 4px 8px; border-radius: 5px; font-weight: bold; }
+        .mode-normal { background: #28a745; color: white; }
+        .mode-review { background: #dc3545; color: white; }
+        .level-selector { display: flex; gap: 10px; margin-bottom: 15px; }
+        .level-btn { flex: 1; padding: 10px; border: 2px solid #343a40; border-radius: 10px; cursor: pointer; text-align: center; font-weight: bold; background: white; }
+        .level-btn.active { background: #343a40; color: white; }
+        #review-toggle { display: none; margin-bottom: 15px; width: 100%; padding: 12px; border-radius: 10px; border: 2px solid #dc3545; color: #dc3545; background: white; font-weight: bold; cursor: pointer; }
+        .question-box { font-size: 1.1rem; font-weight: bold; margin-bottom: 15px; min-height: 80px; color: #212529; line-height: 1.6; border-left: 5px solid #343a40; padding-left: 15px; }
+        .hint-box { background: #e9ecef; padding: 12px; border-radius: 8px; font-size: 0.8rem; margin-bottom: 15px; color: #495057; border: 1px dashed #ced4da; }
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .option-btn { padding: 15px; border: 1px solid #dee2e6; border-radius: 10px; background: #fff; cursor: pointer; transition: 0.2s; text-align: center; }
+        .option-btn:hover { background: #f8f9fa; border-color: #343a40; }
+        #input-area { display: none; }
+        .input-field { width: 100%; padding: 12px; font-size: 1.2rem; border: 2px solid #ddd; border-radius: 10px; margin-bottom: 5px; box-sizing: border-box; }
+        .helper-btns { display: flex; gap: 5px; margin-bottom: 10px; }
+        .helper-btn { flex: 1; padding: 8px; background: #6c757d; color: white; border: none; border-radius: 5px; font-size: 0.9rem; cursor: pointer; }
+        #result-area { margin-top: 15px; display: none; padding: 15px; border-radius: 12px; }
+        .correct-bg { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .incorrect-bg { background: #fff5f5; border: 1px solid #ffc9c9; color: #c92a2a; }
+        .explanation { font-size: 0.85rem; margin-top: 10px; background: rgba(255,255,255,0.6); padding: 10px; border-radius: 8px; line-height: 1.5; }
+        .next-btn { width: 100%; padding: 15px; background: #343a40; color: white; border: none; border-radius: 10px; margin-top: 10px; cursor: pointer; font-weight: bold; }
+        sub { font-size: 0.7em; vertical-align: sub; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="header">
+        <div class="stats-row">
+            <span id="mode-text" class="mode-badge mode-normal">通常モード</span>
+            <span id="new-record-label" class="new-record">NEW RECORD!</span>
+        </div>
+        <div class="stats-row">
+            <span>SCORE: <span id="score" class="score-val">0</span></span>
+            <span class="highscore-val">BEST: <span id="highscore">0</span></span>
+        </div>
+    </div>
+
+    <div class="level-selector">
+        <div id="btn-basic" class="level-btn active" onclick="setLevel('basic')">基礎 (4択)</div>
+        <div id="btn-advanced" class="level-btn" onclick="setLevel('advanced')">応用 (入力)</div>
+    </div>
+
+    <button id="review-toggle" onclick="toggleReviewMode()">苦手特訓を開始 (あと <span id="wrong-count">0</span> 問)</button>
+
+    <div class="question-box" id="question"></div>
+    <div id="hint" class="hint-box"></div>
+
+    <div id="options-area" class="options-grid"></div>
+
+    <div id="input-area">
+        <input type="text" id="user-input" class="input-field" placeholder="例: 6.0e23">
+        <div class="helper-btns">
+            <button class="helper-btn" onclick="addExpo()">×10²³ を入力</button>
+            <button class="helper-btn" onclick="document.getElementById('user-input').value=''">消去</button>
+        </div>
+        <button class="next-btn" onclick="checkInputAnswer()">回答する</button>
+    </div>
+
+    <div id="result-area">
+        <div id="result-msg" style="font-weight:bold;"></div>
+        <div id="explanation" class="explanation"></div>
+        <button class="next-btn" style="background:#28a745;" onclick="generateQuestion()">次の問題へ</button>
+    </div>
+</div>
+
+<script>
+const atomicWeights = { "H": 1.0, "He": 4.0, "C": 12, "N": 14, "O": 16, "Ne": 20, "Na": 23, "Mg": 24, "Al": 27, "S": 32, "Cl": 35.5, "K": 39, "Ca": 40, "Fe": 56, "Cu": 63.5, "Zn": 65, "Br": 80, "Ag": 108, "I": 127, "Pb": 207 };
+const substances = [
+    { name: "硫酸銅(Ⅱ)五水和物", formula: "CuSO4・5H2O", el: { Cu: 1, S: 1, O: 9, H: 10 } },
+    { name: "水素", formula: "H2", el: { H: 2 } }, { name: "ヘリウム", formula: "He", el: { He: 1 } },
+    { name: "二酸化炭素", formula: "CO2", el: { C: 1, O: 2 } }, { name: "アンモニア", formula: "NH3", el: { N: 1, H: 3 } },
+    { name: "メタン", formula: "CH4", el: { C: 1, H: 4 } }, { name: "酸素", formula: "O2", el: { O: 2 } },
+    { name: "水", formula: "H2O", el: { H: 2, O: 1 } }, { name: "塩化ナトリウム", formula: "NaCl", el: { Na: 1, Cl: 1 } },
+    { name: "鉄", formula: "Fe", el: { Fe: 1 } }, { name: "銅", formula: "Cu", el: { Cu: 1 } },
+    { name: "銀", formula: "Ag", el: { Ag: 1 } }, { name: "塩化カルシウム", formula: "CaCl2", el: { Ca: 1, Cl: 2 } }
+];
+
+let score = 0;
+let highscore = localStorage.getItem('mole_highscore') || 0;
+let currentLevel = 'basic';
+let isReviewMode = false;
+let wrongQuestions = [];
+let qData = {};
+
+document.getElementById('highscore').innerText = highscore;
+
+function setLevel(lv) {
+    currentLevel = lv;
+    document.getElementById('btn-basic').classList.toggle('active', lv === 'basic');
+    document.getElementById('btn-advanced').classList.toggle('active', lv === 'advanced');
+    generateQuestion();
+}
+
+function toggleReviewMode() {
+    isReviewMode = !isReviewMode;
+    const btn = document.getElementById('review-toggle');
+    const badge = document.getElementById('mode-text');
+    if(isReviewMode) {
+        btn.innerText = "通常モードに戻る";
+        badge.innerText = "復習モード";
+        badge.className = "mode-badge mode-review";
+    } else {
+        updateReviewButton();
+        badge.innerText = "通常モード";
+        badge.className = "mode-badge mode-normal";
+    }
+    generateQuestion();
+}
+
+function updateReviewButton() {
+    const btn = document.getElementById('review-toggle');
+    if (!isReviewMode) {
+        if (wrongQuestions.length > 0) {
+            btn.style.display = 'block';
+            document.getElementById('wrong-count').innerText = wrongQuestions.length;
+            btn.innerText = `苦手特訓を開始 (あと ${wrongQuestions.length} 問)`;
+        } else {
+            btn.style.display = 'none';
+        }
+    }
+}
+
+function formatFormula(formula) {
+    return formula.replace(/([A-Za-z])(\d+)/g, '$1<sub>$2</sub>');
+}
+
+function format(val, unit) {
+    if (unit === "個") return val.toExponential(1).replace('e+', '×10^');
+    return Number.isInteger(val) ? val : val.toFixed(2);
+}
+
+function addExpo() {
+    document.getElementById('user-input').value += "e23";
+}
+
+function generateQuestion() {
+    document.getElementById('result-area').style.display = 'none';
+    document.getElementById('user-input').value = '';
+    document.getElementById('options-area').style.pointerEvents = 'auto';
+
+    let sub, sIdx, eIdx;
+    if (isReviewMode && wrongQuestions.length > 0) {
+        let rq = wrongQuestions[Math.floor(Math.random() * wrongQuestions.length)];
+        sub = rq.sub; sIdx = rq.sIdx; eIdx = rq.eIdx;
+    } else {
+        sub = substances[Math.floor(Math.random() * substances.length)];
+        sIdx = Math.floor(Math.random() * 4);
+        do { eIdx = Math.floor(Math.random() * 4); } while (sIdx === eIdx);
+    }
+
+    let mw = 0;
+    for (let k in sub.el) { mw += atomicWeights[k] * sub.el[k]; }
+
+    const units = [
+        { name: "質量", u: "g", fromMol: m => m * mw },
+        { name: "体積", u: "L", fromMol: m => m * 22.4 },
+        { name: "個数", u: "個", fromMol: m => m * 6.0e23 },
+        { name: "物質量", u: "mol", fromMol: m => m }
+    ];
+
+    const sU = units[sIdx];
+    const eU = units[eIdx];
+    const mol = [0.1, 0.2, 0.5, 1.0, 2.0][Math.floor(Math.random() * 5)];
+    
+    qData = { sub, sIdx, eIdx, mw, mol, sVal: sU.fromMol(mol), sUnit: sU, eUnit: eU, correct: eU.fromMol(mol) };
+
+    document.getElementById('question').innerHTML = `${sub.name} ${formatFormula(sub.formula)} ${format(qData.sVal, sU.u)}${sU.u} の${eU.name}は何 ${eU.u} ですか？`;
+    document.getElementById('hint').innerText = "22.4L/mol | 6.0×10^23/mol | (式量・原子量は解説に表示)";
+
+    if (currentLevel === 'basic') {
+        document.getElementById('options-area').style.display = 'grid';
+        document.getElementById('input-area').style.display = 'none';
+        setupOptions();
+    } else {
+        document.getElementById('options-area').style.display = 'none';
+        document.getElementById('input-area').style.display = 'block';
+    }
+}
+
+function setupOptions() {
+    let opts = new Set([qData.correct]);
+    while(opts.size < 4) opts.add(qData.correct * [0.5, 2, 0.1, 10][Math.floor(Math.random() * 4)]);
+    const shuffled = Array.from(opts).sort(() => Math.random() - 0.5);
+    const area = document.getElementById('options-area');
+    area.innerHTML = '';
+    shuffled.forEach(o => {
+        const b = document.createElement('div');
+        b.className = 'option-btn';
+        b.innerText = format(o, qData.eUnit.u) + (qData.eUnit.u === "個" ? "" : " " + qData.eUnit.u);
+        b.onclick = () => checkAnswer(o === qData.correct);
+        area.appendChild(b);
+    });
+}
+
+function checkInputAnswer() {
+    const user = parseFloat(document.getElementById('user-input').value.replace('×10^', 'e'));
+    checkAnswer(Math.abs(user - qData.correct) < (qData.correct * 0.05));
+}
+
+function checkAnswer(isCorrect) {
+    document.getElementById('result-area').style.display = 'block';
+    document.getElementById('options-area').style.pointerEvents = 'none';
+
+    if (isCorrect) {
+        score += 10;
+        document.getElementById('result-msg').innerText = "正解！ ＋10pt";
+        document.getElementById('result-area').className = "correct-bg";
+        
+        // ハイスコア更新チェック
+        if (score > highscore) {
+            highscore = score;
+            localStorage.setItem('mole_highscore', highscore);
+            document.getElementById('highscore').innerText = highscore;
+            document.getElementById('new-record-label').style.display = 'block';
+        }
+
+        if (isReviewMode) {
+            wrongQuestions = wrongQuestions.filter(q => !(q.sub.name === qData.sub.name && q.sIdx === qData.sIdx && q.eIdx === qData.eIdx));
+            if (wrongQuestions.length === 0) {
+                isReviewMode = false;
+                alert("苦手な問題をすべて克服しました！通常モードに戻ります。");
+                document.getElementById('mode-text').innerText = "通常モード";
+                document.getElementById('mode-text').className = "mode-badge mode-normal";
+            }
+        }
+    } else {
+        document.getElementById('result-msg').innerText = "不正解...";
+        document.getElementById('result-area').className = "incorrect-bg";
+        if (!isReviewMode) {
+            const isExist = wrongQuestions.some(q => q.sub.name === qData.sub.name && q.sIdx === qData.sIdx && q.eIdx === qData.eIdx);
+            if (!isExist) wrongQuestions.push({ sub: qData.sub, sIdx: qData.sIdx, eIdx: qData.eIdx });
+        }
+    }
+    
+    document.getElementById('score').innerText = score;
+    updateReviewButton();
+
+    document.getElementById('explanation').innerHTML = `
+        <b>解説：</b><br>
+        1. ${format(qData.sVal, qData.sUnit.u)}${qData.sUnit.u} は <b>${qData.mol} mol</b> です。<br>
+        2. ${qData.mol} mol を ${qData.eUnit.name} に変換すると <b>${format(qData.correct, qData.eUnit.u)} ${qData.eUnit.u}</b> です。<br>
+        (式量: ${qData.mw})
+    `;
+}
+
+generateQuestion();
+</script>
+</body>
+</html>
